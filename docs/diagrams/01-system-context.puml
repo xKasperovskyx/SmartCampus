@@ -1,0 +1,26 @@
+
+@startuml SmartCampus_System_Context
+
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Context.puml
+
+title Smart Campus & Educational Portal\nC4 Level 1 - System Context Diagram
+
+LAYOUT_TOP_DOWN()
+
+Person(student, "Студент", "Переглядає розклад та оцінки, подає електронні заяви, проходить онлайн-тести.")
+
+Person(teacher, "Викладач", "Веде електронний журнал, створює тести, переглядає розклад та результати навчання.")
+
+Person(admin, "Адміністратор", "Керує користувачами, розкладом, ролями та електронними заявами.")
+
+System(smartCampus, "Smart Campus & Educational Portal", "Університетський вебпортал для автоматизації навчальних та адміністративних процесів.")
+
+Rel(student, smartCampus, "Користується навчальними сервісами", "HTTPS")
+
+Rel(teacher, smartCampus, "Керує навчальним процесом", "HTTPS")
+
+Rel(admin, smartCampus, "Адмініструє систему", "HTTPS")
+
+SHOW_LEGEND()
+
+@enduml

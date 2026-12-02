@@ -1,0 +1,465 @@
+
+@startuml SmartCampus_Sequence_Applications
+
+title Smart Campus & Educational Portal\nUML Sequence Diagram - Application Management
+
+autonumber
+
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+
+skinparam sequence {
+    ArrowColor #1565C0
+    LifeLineBorderColor #607D8B
+    ParticipantBorderColor #1565C0
+    ParticipantBackgroundColor #E3F2FD
+    ActorBorderColor #1565C0
+    ActorBackgroundColor #E3F2FD
+    GroupBorderColor #607D8B
+    GroupBackgroundColor #F5F5F5
+}
+
+actor "Студент" as Student
+actor "Адміністратор" as Admin
+
+boundary "Web Application\nReact" as Frontend
+
+control "API Controller\nExpress" as API
+
+participant "Authentication\nModule" as Auth
+
+participant "Applications\nModule" as Applications
+
+participant "Audit\nModule" as Audit
+
+database "PostgreSQL" as DB
+
+== Створення електронної заяви ==
+
+Student -> Frontend: Відкрити розділ електронних заяв
+
+Frontend --> Student: Форма створення заяви
+
+Student -> Frontend: Ввести назву та зміст заяви
+
+loop Поки обов'язкові поля некоректні
+
+    Frontend -> Frontend: validateRequiredFields()
+
+    Frontend --> Student: Повідомлення про помилки
+
+    Student -> Frontend: Виправити дані
+
+end
+
+Frontend -> API: POST /api/applications\nBearer JWT + ApplicationData
+
+API -> Auth: validateAccessToken(token)
+
+Auth -> DB: Перевірити статус користувача,\nроль та відкликання токена
+
+DB --> Auth: Дані користувача
+
+Auth --> API: Результат автентифікації
+
+alt Недійсний або прострочений токен
+
+    API --> Frontend: HTTP 401 Unauthorized
+
+    Frontend --> Student: Необхідно увійти до системи
+
+else Токен дійсний
+
+    API -> Auth: checkPermission("applications:create")
+
+    Auth --> API: Результат авторизації
+
+    alt Недостатньо прав
+
+        API --> Frontend: HTTP 403 Forbidden
+
+        Frontend --> Student: Доступ заборонено
+
+    else Доступ дозволено
+
+        API -> Applications: createApplication(studentId, data)
+
+        Applications -> Applications: validateApplicationData(data)
+
+        alt Некоректні дані
+
+            Applications --> API: ValidationError
+
+            API --> Frontend: HTTP 400 Bad Request
+
+            Frontend --> Student: Виправте дані заяви
+
+        else Дані коректні
+
+            Applications -> DB: INSERT INTO applications\nstatus = DRAFT
+
+            alt Чернетку збережено
+
+                DB --> Applications: Application ID
+
+                Applications --> API: Created Application
+
+                API --> Frontend: HTTP 201 Created
+
+                Frontend --> Student: Чернетку успішно створено
+
+            else Помилка бази даних
+
+                DB --> Applications: DatabaseError
+
+                Applications --> API: DatabaseError
+
+                API --> Frontend: HTTP 500 Internal Server Error
+
+                Frontend --> Student: Помилка створення заяви
+
+            end
+
+        end
+
+    end
+
+end
+
+== Подання електронної заяви ==
+
+opt Чернетку створено та студент бажає її подати
+
+    Student -> Frontend: Натиснути "Подати заяву"
+
+    Frontend -> API: POST /api/applications/{id}/submit
+
+    API -> Auth: authenticateAndAuthorize("applications:submit")
+
+    Auth --> API: Результат перевірки JWT та RBAC
+
+    alt Автентифікація або авторизація не пройшла
+
+        API --> Frontend: HTTP 401 / 403
+
+        Frontend --> Student: Доступ заборонено
+
+    else Доступ дозволено
+
+        API -> Applications: submitApplication(applicationId, studentId)
+
+        Applications -> DB: BEGIN TRANSACTION
+
+        Applications -> DB: SELECT application FOR UPDATE
+
+        DB --> Applications: Дані заяви
+
+        alt Заява належить студенту та має статус DRAFT
+
+            Applications -> DB: UPDATE applications\nstatus = SUBMITTED
+
+            Applications -> Audit: createRecord(transaction,\n"APPLICATION_SUBMITTED", applicationId)
+
+            Audit -> DB: INSERT INTO audit_logs
+
+            DB --> Audit: Результат запису
+
+            Audit --> Applications: Результат аудиту
+
+            alt Операції виконано успішно
+
+                Applications -> DB: COMMIT
+
+                Applications --> API: Application submitted
+
+                API --> Frontend: HTTP 200 OK
+
+                Frontend --> Student: Заяву успішно подано
+
+            else Помилка збереження
+
+                Applications -> DB: ROLLBACK
+
+                Applications --> API: DatabaseError
+
+                API --> Frontend: HTTP 500 Internal Server Error
+
+                Frontend --> Student: Не вдалося подати заяву
+
+            end
+
+        else Заява відсутня або належить іншому студенту
+
+            Applications -> DB: ROLLBACK
+
+            Applications --> API: NotFound
+
+            API --> Frontend: HTTP 404 Not Found
+
+        else Некоректний статус заяви
+
+            Applications -> DB: ROLLBACK
+
+            Applications --> API: InvalidState
+
+            API --> Frontend: HTTP 409 Conflict
+
+        end
+
+    end
+
+end
+
+== Розгляд електронної заяви ==
+
+Admin -> Frontend: Відкрити список поданих заяв
+
+Frontend -> API: GET /api/applications?status=SUBMITTED
+
+API -> Auth: authenticateAndAuthorize("applications:review")
+
+Auth --> API: Результат перевірки JWT та RBAC
+
+alt Недостатньо прав або недійсний токен
+
+    API --> Frontend: HTTP 401 / 403
+
+    Frontend --> Admin: Доступ заборонено
+
+else Доступ дозволено
+
+    API -> Applications: getSubmittedApplications()
+
+    Applications -> DB: SELECT submitted applications
+
+    DB --> Applications: Список заяв
+
+    Applications --> API: Applications list
+
+    API --> Frontend: HTTP 200 OK
+
+    Frontend --> Admin: Відобразити список заяв
+
+    opt Адміністратор вибрав заяву
+
+        Admin -> Frontend: Почати розгляд заяви
+
+        Frontend -> API: POST /api/applications/{id}/review
+
+        API -> Auth: authenticateAndAuthorize("applications:review")
+
+        Auth --> API: Результат перевірки
+
+        alt Доступ дозволено
+
+            API -> Applications: startReview(applicationId, adminId)
+
+            Applications -> DB: BEGIN TRANSACTION
+
+            Applications -> DB: SELECT application FOR UPDATE
+
+            DB --> Applications: Дані заяви
+
+            alt Статус SUBMITTED
+
+                Applications -> DB: UPDATE applications\nstatus = UNDER_REVIEW
+
+                Applications -> Audit: createRecord(transaction,\n"APPLICATION_REVIEW_STARTED", applicationId)
+
+                Audit -> DB: INSERT INTO audit_logs
+
+                DB --> Audit: Результат запису
+
+                Audit --> Applications: Результат аудиту
+
+                alt Операції успішні
+
+                    Applications -> DB: COMMIT
+
+                    Applications --> API: Review started
+
+                    API --> Frontend: HTTP 200 OK
+
+                    Frontend --> Admin: Заява на розгляді
+
+                else Помилка збереження
+
+                    Applications -> DB: ROLLBACK
+
+                    Applications --> API: DatabaseError
+
+                    API --> Frontend: HTTP 500
+
+                end
+
+            else Некоректний статус
+
+                Applications -> DB: ROLLBACK
+
+                Applications --> API: InvalidState
+
+                API --> Frontend: HTTP 409 Conflict
+
+            end
+
+        else Доступ заборонено
+
+            API --> Frontend: HTTP 401 / 403
+
+        end
+
+    end
+
+end
+
+== Прийняття рішення ==
+
+opt Заява перебуває на розгляді адміністратора
+
+    alt Адміністратор схвалює заяву
+
+        Admin -> Frontend: Схвалити заяву
+
+        Frontend -> API: PATCH /api/applications/{id}/status\nstatus = APPROVED
+
+    else Адміністратор відхиляє заяву
+
+        Admin -> Frontend: Вказати причину відхилення
+
+        Frontend -> API: PATCH /api/applications/{id}/status\nstatus = REJECTED + reason
+
+    end
+
+    API -> Auth: authenticateAndAuthorize("applications:review")
+
+    Auth --> API: Результат перевірки JWT та RBAC
+
+    alt Доступ заборонено
+
+        API --> Frontend: HTTP 401 / 403
+
+    else Доступ дозволено
+
+        API -> Applications: updateStatus(applicationId, status, reason, adminId)
+
+        Applications -> DB: BEGIN TRANSACTION
+
+        Applications -> DB: SELECT application FOR UPDATE
+
+        DB --> Applications: Поточний статус та відповідальний адміністратор
+
+        Applications -> Applications: validateStatusTransition()
+
+        alt Перехід дозволено та дані коректні
+
+            Applications -> DB: UPDATE applications
+
+            Applications -> Audit: createRecord(transaction,\n"APPLICATION_STATUS_CHANGED", applicationId)
+
+            Audit -> DB: INSERT INTO audit_logs
+
+            DB --> Audit: Результат запису
+
+            Audit --> Applications: Результат аудиту
+
+            alt Операції виконано успішно
+
+                Applications -> DB: COMMIT
+
+                Applications --> API: Updated Application
+
+                API --> Frontend: HTTP 200 OK
+
+                Frontend --> Admin: Рішення успішно збережено
+
+            else Помилка збереження або аудиту
+
+                Applications -> DB: ROLLBACK
+
+                Applications --> API: DatabaseError
+
+                API --> Frontend: HTTP 500 Internal Server Error
+
+            end
+
+        else Некоректні дані
+
+            Applications -> DB: ROLLBACK
+
+            Applications --> API: ValidationError
+
+            API --> Frontend: HTTP 400 Bad Request
+
+        else Перехід між статусами заборонено
+
+            Applications -> DB: ROLLBACK
+
+            Applications --> API: InvalidState
+
+            API --> Frontend: HTTP 409 Conflict
+
+        end
+
+    end
+
+end
+
+== Перевірка статусу студентом ==
+
+Student -> Frontend: Переглянути статус власної заяви
+
+Frontend -> API: GET /api/applications/{id}
+
+API -> Auth: authenticateAndAuthorize("applications:read")
+
+Auth --> API: Результат перевірки
+
+alt Доступ дозволено
+
+    API -> Applications: getOwnApplication(applicationId, studentId)
+
+    Applications -> DB: SELECT application\nWHERE id AND student_id
+
+    DB --> Applications: Результат пошуку
+
+    alt Власну заяву знайдено
+
+        Applications --> API: Application details
+
+        API --> Frontend: HTTP 200 OK
+
+        Frontend --> Student: Поточний статус заяви
+
+    else Заяву не знайдено
+
+        Applications --> API: NotFound
+
+        API --> Frontend: HTTP 404 Not Found
+
+    end
+
+else Доступ заборонено
+
+    API --> Frontend: HTTP 401 / 403
+
+end
+
+note over Applications, DB
+    Application status changes and
+    audit records are saved atomically.
+
+    Valid main lifecycle:
+    DRAFT -> SUBMITTED -> UNDER_REVIEW
+    -> APPROVED / REJECTED
+end note
+
+legend bottom
+    |= Fragment |= Meaning |
+    | alt | Alternative execution paths |
+    | opt | Optional operation |
+    | loop | Repeated operation |
+endlegend
+
+@enduml

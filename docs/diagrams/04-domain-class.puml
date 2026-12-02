@@ -1,0 +1,255 @@
+
+@startuml SmartCampus_Domain_Class
+
+title Smart Campus & Educational Portal\nUML Domain Class Diagram
+
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam defaultFontName Arial
+skinparam packageStyle rectangle
+skinparam linetype ortho
+
+skinparam class {
+    BackgroundColor #E3F2FD
+    BorderColor #1565C0
+    ArrowColor #455A64
+    FontColor #172B4D
+}
+
+package "User Management" {
+
+    abstract class User {
+        # id: UUID
+        # fullName: String
+        - email: String
+        - passwordHash: String
+        - isActive: Boolean
+        - createdAt: DateTime
+        + updateProfile(fullName: String): void
+        + verifyPassword(password: String): Boolean
+        + isAccountActive(): Boolean
+    }
+
+    class Student {
+        - studentNumber: String
+        - enrollmentDate: Date
+        + viewSchedule(): ScheduleEntry[]
+        + viewGrades(): Grade[]
+        + submitApplication(title: String, content: String): Application
+        + takeTest(testId: UUID): TestResult
+    }
+
+    class Teacher {
+        - employeeNumber: String
+        - department: String
+        + assignGrade(studentId: UUID, value: Integer): Grade
+        + updateGrade(gradeId: UUID, value: Integer): void
+        + createTest(title: String): Test
+        + viewSchedule(): ScheduleEntry[]
+    }
+
+    class Administrator {
+        - employeeNumber: String
+        + manageUser(userId: UUID): void
+        + assignRole(userId: UUID, role: Role): void
+        + processApplication(applicationId: UUID): void
+        + manageSchedule(): void
+    }
+
+    class Role {
+        - id: UUID
+        - name: String
+        - permissions: String[]
+        + hasPermission(permission: String): Boolean
+    }
+}
+
+package "Academic Management" {
+
+    class Group {
+        - id: UUID
+        - name: String
+        - academicYear: Integer
+        + addStudent(student: Student): void
+        + removeStudent(studentId: UUID): void
+    }
+
+    class Subject {
+        - id: UUID
+        - name: String
+        - description: String
+        - credits: Integer
+        + updateDescription(description: String): void
+    }
+
+    class TeachingAssignment {
+        - id: UUID
+        - semester: Integer
+        - academicYear: Integer
+        + isActive(): Boolean
+    }
+
+    class ScheduleEntry {
+        - id: UUID
+        - startTime: DateTime
+        - endTime: DateTime
+        - classroom: String
+        + reschedule(startTime: DateTime, endTime: DateTime): void
+        + changeClassroom(classroom: String): void
+    }
+
+    class Grade {
+        - id: UUID
+        - value: Integer
+        - comment: String
+        - createdAt: DateTime
+        - updatedAt: DateTime
+        + updateValue(value: Integer): void
+        + validateValue(value: Integer): Boolean
+    }
+}
+
+package "Application Management" {
+
+    enum ApplicationStatus {
+        DRAFT
+        SUBMITTED
+        UNDER_REVIEW
+        APPROVED
+        REJECTED
+        CANCELLED
+    }
+
+    class Application {
+        - id: UUID
+        - title: String
+        - content: String
+        - status: ApplicationStatus
+        - createdAt: DateTime
+        - updatedAt: DateTime
+        - rejectionReason: String
+        + submit(): void
+        + startReview(): void
+        + approve(): void
+        + reject(reason: String): void
+        + cancel(): void
+    }
+}
+
+package "Online Testing" {
+
+    class Test {
+        - id: UUID
+        - title: String
+        - description: String
+        - durationMinutes: Integer
+        - isPublished: Boolean
+        + addQuestion(question: Question): void
+        + publish(): void
+        + calculateScore(answers: String[]): Float
+    }
+
+    class Question {
+        - id: UUID
+        - text: String
+        - options: String[]
+        - correctAnswer: String
+        - points: Integer
+        + checkAnswer(answer: String): Boolean
+    }
+
+    class TestResult {
+        - id: UUID
+        - score: Float
+        - startedAt: DateTime
+        - completedAt: DateTime
+        + calculatePercentage(maxScore: Float): Float
+    }
+}
+
+package "Security and Audit" {
+
+    class AuditLog {
+        - id: UUID
+        - action: String
+        - resourceId: UUID
+        - resourceType: String
+        - timestamp: DateTime
+        - result: String
+        + createRecord(action: String, resourceId: UUID): void
+    }
+}
+
+' Inheritance
+
+User <|-- Student
+User <|-- Teacher
+User <|-- Administrator
+
+' User roles
+
+User "0..*" -- "1..*" Role : assigned
+
+' Academic relationships
+
+Group "1" o-- "0..*" Student : contains
+
+Teacher "1" -- "0..*" TeachingAssignment : teaches
+Group "1" -- "0..*" TeachingAssignment : assigned
+Subject "1" -- "0..*" TeachingAssignment : includes
+
+TeachingAssignment "1" -- "0..*" ScheduleEntry : schedules
+TeachingAssignment "1" -- "0..*" Grade : defines
+TeachingAssignment "1" -- "0..*" Test : includes
+
+Student "1" -- "0..*" Grade : receives
+
+' Application relationships
+
+Student "1" -- "0..*" Application : creates
+Administrator "0..1" -- "0..*" Application : reviews
+Application ..> ApplicationStatus : uses
+
+' Testing relationships
+
+Test "1" *-- "1..*" Question : contains
+Test "1" -- "0..*" TestResult : produces
+Student "1" -- "0..*" TestResult : receives
+
+' Audit relationships
+
+User "0..1" -- "0..*" AuditLog : performs
+
+note right of Grade
+    Grade value: 0..100
+    Only authorized teachers
+    can modify grades.
+end note
+
+note right of Application
+    Application lifecycle:
+    Draft -> Submitted
+    -> Under Review
+    -> Approved / Rejected
+
+    Cancellation is allowed
+    before review starts.
+end note
+
+note bottom of User
+    Passwords are hashed
+    using Argon2id.
+end note
+
+legend bottom
+    |= Symbol |= Meaning |
+    | + | Public |
+    | - | Private |
+    | # | Protected |
+    | 1 | Exactly one |
+    | 0..1 | Zero or one |
+    | 0..* | Zero or many |
+    | 1..* | One or many |
+endlegend
+
+@enduml

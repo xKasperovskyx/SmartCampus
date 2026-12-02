@@ -1,0 +1,86 @@
+
+@startuml SmartCampus_Component
+
+title Smart Campus & Educational Portal\nUML Component Diagram - C4 Level 3
+
+left to right direction
+
+skinparam shadowing false
+skinparam componentStyle uml2
+skinparam packageStyle rectangle
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam nodesep 35
+skinparam ranksep 55
+skinparam linetype polyline
+
+skinparam component {
+    BackgroundColor #E3F2FD
+    BorderColor #1565C0
+    FontColor #172B4D
+}
+
+skinparam database {
+    BackgroundColor #E8F5E9
+    BorderColor #2E7D32
+}
+
+component "Web Application\nReact + TypeScript" as Frontend
+
+rectangle "Backend API - Modular Monolith" {
+
+    component "API Controllers\nExpress" as API
+
+    together {
+    component "Authentication Module" as Auth
+    component "Users Module" as Users
+    component "Schedule Module" as Schedule
+    component "Testing Module" as Testing
+    component "Grades Module" as Grades
+    component "Applications Module" as Applications
+    component "Administration Module" as Admin
+}
+
+    component "Audit Module" as Audit
+
+    component "Data Access Layer\nRepositories\nnode-postgres" as DAL
+
+    API -(0- Auth : IAuth
+    API -(0- Users : IUsers
+    API -(0- Schedule : ISchedule
+    API -(0- Testing : ITesting
+    API -(0- Grades : IGrades
+    API -(0- Applications : IApplications
+    API -(0- Admin : IAdmin
+
+    Grades -(0- Audit
+    Applications -(0- Audit
+    Admin -(0- Audit
+
+    Auth ..> DAL
+    Users ..> DAL
+    Schedule ..> DAL
+    Testing ..> DAL
+    Grades ..> DAL
+    Applications ..> DAL
+    Admin ..> DAL
+
+    Audit --> DAL : IAuditRepository
+
+}
+
+database "PostgreSQL" as DB
+
+Frontend --> API : REST / HTTPS
+
+DAL --> DB : TCP 5432 / TLS
+
+legend bottom
+    |= Symbol |= Meaning |
+    | Ball | Provided Interface |
+    | Socket | Required Interface |
+    | Dashed arrow | Dependency |
+    | Solid arrow | Interaction |
+endlegend
+
+@enduml

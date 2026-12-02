@@ -1,0 +1,38 @@
+
+@startuml SmartCampus_Container
+
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+
+title Smart Campus & Educational Portal\nC4 Level 2 - Container Diagram
+
+LAYOUT_TOP_DOWN()
+
+Person(student, "Студент", "Переглядає розклад, оцінки, подає заяви та проходить тести.")
+
+Person(teacher, "Викладач", "Керує оцінками, тестами та навчальним процесом.")
+
+Person(admin, "Адміністратор", "Керує користувачами, розкладом та заявами.")
+
+System_Boundary(smartCampus, "Smart Campus & Educational Portal") {
+
+    Container(frontend, "Web Application", "React, TypeScript", "Вебінтерфейс для студентів, викладачів та адміністраторів.")
+
+    Container(backend, "Backend API", "Node.js, Express, TypeScript", "Модульний моноліт. Реалізує бізнес-логіку, REST API, JWT-автентифікацію та RBAC.")
+
+    ContainerDb(database, "Database", "PostgreSQL", "Зберігає користувачів, ролі, розклад, оцінки, заяви, тести та журнали аудиту.")
+
+}
+
+Rel(student, frontend, "Користується навчальними сервісами", "HTTPS / TLS 1.3")
+
+Rel(teacher, frontend, "Керує навчальним процесом", "HTTPS / TLS 1.3")
+
+Rel(admin, frontend, "Адмініструє систему", "HTTPS / TLS 1.3")
+
+Rel(frontend, backend, "Надсилає API-запити та отримує дані", "REST / JSON / HTTPS")
+
+Rel(backend, database, "Читає та записує дані", "PostgreSQL Wire Protocol / TCP 5432 / TLS")
+
+SHOW_LEGEND()
+
+@enduml

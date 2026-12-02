@@ -1,0 +1,112 @@
+
+@startuml SmartCampus_State_Machine
+
+title Smart Campus & Educational Portal\nUML State Machine Diagram - Application Lifecycle
+
+top to bottom direction
+
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam roundcorner 15
+
+skinparam state {
+    BackgroundColor #E3F2FD
+    BorderColor #1565C0
+    FontColor #172B4D
+    ArrowColor #455A64
+    StartColor #1565C0
+    EndColor #1565C0
+}
+
+state "DRAFT\nЧернетка" as Draft #ECEFF1
+
+state "SUBMITTED\nПодано" as Submitted #BBDEFB
+
+state "UNDER_REVIEW\nНа розгляді" as UnderReview #FFF3CD
+
+state "APPROVED\nСхвалено" as Approved #C8E6C9
+
+state "REJECTED\nВідхилено" as Rejected #FFCDD2
+
+state "CANCELLED\nСкасовано" as Cancelled #E0E0E0
+
+[*] --> Draft : createApplication()\n[authenticated student]
+
+Draft : entry / initializeApplication()
+Draft : do / editApplication()
+
+Submitted : entry / saveSubmissionDate()
+Submitted : do / waitForReview()
+
+UnderReview : entry / assignReviewer()
+UnderReview : do / reviewApplication()
+
+Approved : entry / saveDecision()
+
+Rejected : entry / saveRejectionReason()
+
+Cancelled : entry / saveCancellationDate()
+
+Draft --> Draft : editApplication()\n[owner]
+
+Draft --> Submitted : submit()\n[owner && validData]\n/ updateStatusAndAudit()
+
+Draft --> Cancelled : cancel()\n[owner]\n/ updateStatusAndAudit()
+
+Submitted --> UnderReview : startReview()\n[authorized administrator]\n/ updateStatusAndAudit()
+
+Submitted --> Cancelled : cancel()\n[owner && reviewNotStarted]\n/ updateStatusAndAudit()
+
+UnderReview --> Approved : approve()\n[authorized reviewer]\n/ updateStatusAndAudit()
+
+UnderReview --> Rejected : reject(reason)\n[authorized reviewer && reasonNotEmpty]\n/ updateStatusAndAudit()
+
+Approved --> [*]
+
+Rejected --> [*]
+
+Cancelled --> [*]
+
+note right of Draft
+    Студент може редагувати
+    або скасувати чернетку.
+end note
+
+note right of Submitted
+    Заяву подано.
+    Очікується розгляд.
+end note
+
+note right of UnderReview
+    Адміністратор перевіряє заяву.
+
+    Скасування студентом
+    більше не дозволяється.
+end note
+
+note bottom of Approved
+    Кінцевий статус.
+    Рішення збережено.
+end note
+
+note bottom of Rejected
+    Кінцевий статус.
+    Причина відхилення обов'язкова.
+end note
+
+note bottom of Cancelled
+    Кінцевий статус.
+    Заяву скасовано власником.
+end note
+
+legend bottom
+    |= Element |= Meaning |
+    | State | Application status |
+    | Transition | Change of state |
+    | [guard] | Transition condition |
+    | / action | Transition action |
+    | entry | Action on entering state |
+    | do | Activity within state |
+endlegend
+
+@enduml

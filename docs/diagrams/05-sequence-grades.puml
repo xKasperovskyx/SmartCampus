@@ -1,0 +1,180 @@
+
+@startuml SmartCampus_Sequence_Grades
+
+title Smart Campus & Educational Portal\nUML Sequence Diagram - Grade Management
+
+autonumber
+
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+
+skinparam sequence {
+    ArrowColor #1565C0
+    LifeLineBorderColor #607D8B
+    ParticipantBorderColor #1565C0
+    ParticipantBackgroundColor #E3F2FD
+    ActorBorderColor #1565C0
+    ActorBackgroundColor #E3F2FD
+    GroupBorderColor #607D8B
+    GroupBackgroundColor #F5F5F5
+}
+
+actor "Викладач" as Teacher
+
+boundary "Web Application\nReact" as Frontend
+
+control "API Controller\nExpress" as API
+
+participant "Authentication\nModule" as Auth
+
+participant "Grades\nModule" as Grades
+
+participant "Audit\nModule" as Audit
+
+database "PostgreSQL" as DB
+
+Teacher -> Frontend: Відкрити електронний журнал
+Frontend --> Teacher: Форма внесення оцінок
+
+Teacher -> Frontend: Вибрати групу та дисципліну
+Teacher -> Frontend: Ввести оцінки студентів
+
+loop Для кожного студента
+
+    Frontend -> API: POST /api/grades\nBearer JWT + GradeData
+
+    activate API
+
+    API -> Auth: validateAccessToken(token)
+
+    activate Auth
+
+    Auth -> DB: Перевірити статус користувача,\nроль та відкликання токена
+    DB --> Auth: Дані користувача
+
+    Auth --> API: Результат автентифікації
+
+    deactivate Auth
+
+    alt Недійсний або прострочений токен
+
+        API --> Frontend: HTTP 401 Unauthorized
+        Frontend --> Teacher: Необхідна повторна авторизація
+
+    else Токен дійсний
+
+        API -> Auth: checkPermission("grades:write")
+        Auth --> API: Результат перевірки ролі
+
+        alt Недостатньо прав
+
+            API --> Frontend: HTTP 403 Forbidden
+            Frontend --> Teacher: Доступ заборонено
+
+        else Роль дозволяє внесення оцінок
+
+            API -> Grades: assignGrade(studentId,\nassignmentId, value, comment)
+
+            activate Grades
+
+            Grades -> DB: Перевірити закріплення викладача,\nгрупу, дисципліну та студента
+            DB --> Grades: Результат перевірки
+
+            alt Викладач не має доступу до ресурсу
+
+                Grades --> API: AccessDenied
+                API --> Frontend: HTTP 403 Forbidden
+                Frontend --> Teacher: Доступ заборонено
+
+            else Доступ дозволено
+
+                Grades -> Grades: validateValue(value)
+
+                alt Оцінка поза діапазоном 0..100
+
+                    Grades --> API: ValidationError
+                    API --> Frontend: HTTP 400 Bad Request
+                    Frontend --> Teacher: Некоректне значення оцінки
+
+                else Оцінка коректна
+
+                    opt Викладач додав коментар
+
+                        Grades -> Grades: validateComment(comment)
+
+                    end
+
+                    Grades -> DB: BEGIN TRANSACTION
+
+                    Grades -> DB: INSERT INTO grades
+
+                    DB --> Grades: Grade ID
+
+                    Grades -> Audit: createRecord(transaction,\n"GRADE_CREATED", gradeId)
+
+                    activate Audit
+
+                    Audit -> DB: INSERT INTO audit_logs
+                    DB --> Audit: Результат запису
+                    Audit --> Grades: Результат аудиту
+
+                    deactivate Audit
+
+                    alt Оцінку та запис аудиту збережено
+
+                        Grades -> DB: COMMIT
+
+                        DB --> Grades: Transaction committed
+
+                        Grades --> API: Created Grade
+
+                        API --> Frontend: HTTP 201 Created
+
+                        Frontend --> Teacher: Оцінку успішно збережено
+
+                    else Помилка збереження або аудиту
+
+                        Grades -> DB: ROLLBACK
+
+                        DB --> Grades: Transaction rolled back
+
+                        Grades --> API: DatabaseError
+
+                        API --> Frontend: HTTP 500 Internal Server Error
+
+                        Frontend --> Teacher: Помилка збереження оцінки
+
+                    end
+
+                end
+
+            end
+
+            deactivate Grades
+
+        end
+
+    end
+
+    deactivate API
+
+end
+
+Frontend --> Teacher: Відобразити результати внесення оцінок
+
+note over Grades, DB
+    Grade value: 0..100
+    Grade and audit record are saved
+    within the same transaction.
+end note
+
+legend bottom
+    |= Fragment |= Meaning |
+    | alt | Alternative execution paths |
+    | opt | Optional operation |
+    | loop | Repeated operation |
+endlegend
+
+@enduml
