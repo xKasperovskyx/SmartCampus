@@ -1,0 +1,71 @@
+
+syntax = "proto3";
+
+package smartcampus.applications.v1;
+
+import "google/protobuf/timestamp.proto";
+
+service ApplicationService {
+  rpc GetApplication(GetApplicationRequest)
+      returns (Application);
+
+  rpc ChangeApplicationStatus(ChangeStatusRequest)
+      returns (Application);
+
+  rpc WatchApplicationStatus(WatchStatusRequest)
+      returns (stream ApplicationStatusEvent);
+}
+
+enum ApplicationStatus {
+  UNSPECIFIED = 0;
+  DRAFT = 1;
+  SUBMITTED = 2;
+  UNDER_REVIEW = 3;
+  APPROVED = 4;
+  REJECTED = 5;
+  CANCELLED = 6;
+}
+
+enum ApplicationType {
+  APPLICATION_TYPE_UNSPECIFIED = 0;
+  CERTIFICATE = 1;
+  OTHER = 2;
+}
+
+message Application {
+  message Review {
+    int64 reviewer_id = 1;
+    string rejection_reason = 2;
+  }
+
+  int64 id = 1;
+  int64 student_id = 2;
+  ApplicationType type = 3;
+  string title = 4;
+  string description = 5;
+  ApplicationStatus status = 6;
+  Review review = 7;
+  google.protobuf.Timestamp created_at = 8;
+  google.protobuf.Timestamp updated_at = 9;
+}
+
+message GetApplicationRequest {
+  int64 application_id = 1;
+}
+
+message ChangeStatusRequest {
+  int64 application_id = 1;
+  ApplicationStatus status = 2;
+  optional string rejection_reason = 3;
+}
+
+message WatchStatusRequest {
+  int64 application_id = 1;
+}
+
+message ApplicationStatusEvent {
+  int64 application_id = 1;
+  ApplicationStatus previous_status = 2;
+  ApplicationStatus current_status = 3;
+  google.protobuf.Timestamp changed_at = 4;
+}

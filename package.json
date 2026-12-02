@@ -1,0 +1,38 @@
+{
+  "name": "smartcampus",
+  "version": "1.0.0",
+  "description": "- Навчальний заклад: Херсонський національний технічний університет\r - Спеціальність: 121 «Інженерія програмного забезпечення»\r - Дисципліна: Проєктування архітектури, специфікація та стандарти інженерії\r - Лабораторна робота №1\r - Варіант №3\r - Виконавець: Крижанівський Марк Ігорович\r - Група: 3ПР\r - Формат виконання: індивідуальний проєкт",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xKasperovskyx/SmartCampus.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/xKasperovskyx/SmartCampus/issues"
+  },
+  "homepage": "https://github.com/xKasperovskyx/SmartCampus#readme",
+  "devDependencies": {
+    "@stoplight/prism-cli": "^5.14.2",
+    "@stoplight/spectral-cli": "^6.17.1",
+    "@types/node": "^26.6.11",
+    "grpc-tools": "^1.13.1",
+    "protobufjs": "^8.8.1",
+    "ts-proto": "^2.23.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@grpc/grpc-js": "^1.14.7",
+    "@grpc/proto-loader": "^0.8.1"
+  }
+}

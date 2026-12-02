@@ -1,0 +1,648 @@
+
+openapi: 3.0.3
+
+info:
+  title: SmartCampus Applications API
+  version: 1.0.0
+  description: |
+    REST API for managing electronic student applications.
+    Part of Smart Campus & Educational Portal.
+    Designed using the Contract-First approach.
+  contact:
+    name: SmartCampus Development Team
+    url: https://github.com/xKasperovskyx/SmartCampus
+
+servers:
+  - url: http://localhost:4010
+    description: Local Prism Mock Server
+
+tags:
+  - name: Applications
+    description: Electronic application management
+
+security:
+  - bearerAuth: []
+
+paths:
+
+  /applications:
+
+    get:
+      tags:
+        - Applications
+      summary: Get applications
+      description: |
+        Students can access their own applications.
+        Administrators can access applications for review.
+      operationId: listApplications
+      parameters:
+        - name: status
+          in: query
+          description: Filter applications by status
+          required: false
+          schema:
+            $ref: '#/components/schemas/ApplicationStatus'
+
+        - name: page
+          in: query
+          description: Page number
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+
+        - name: pageSize
+          in: query
+          description: Number of applications per page
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+
+      responses:
+        '200':
+          description: Applications retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationList'
+
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    post:
+      tags:
+        - Applications
+      summary: Create application draft
+      description: Creates a draft for the authenticated student.
+      operationId: createApplication
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateApplicationRequest'
+
+      responses:
+        '201':
+          description: Application draft created successfully
+          headers:
+            Location:
+              description: URL of the created application
+              schema:
+                type: string
+                example: /applications/1001
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Application'
+
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /applications/{id}:
+
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+
+    get:
+      tags:
+        - Applications
+      summary: Get application by ID
+      description: Accessible to the owner or an authorized administrator.
+      operationId: getApplication
+
+      responses:
+        '200':
+          description: Application retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Application'
+
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    patch:
+      tags:
+        - Applications
+      summary: Update application draft
+      description: Only the owner can edit an application in DRAFT status.
+      operationId: updateApplication
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateApplicationRequest'
+
+      responses:
+        '200':
+          description: Application updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Application'
+
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    delete:
+      tags:
+        - Applications
+      summary: Delete application draft
+      description: |
+        Only the owner can delete an application in DRAFT status.
+        Submitted applications cannot be deleted.
+      operationId: deleteApplication
+
+      responses:
+        '204':
+          description: Application draft deleted successfully
+
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /applications/{id}/status:
+
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+
+    patch:
+      tags:
+        - Applications
+      summary: Change application status
+      description: |
+        Allowed status transitions:
+
+        - DRAFT to SUBMITTED: application owner.
+        - DRAFT to CANCELLED: application owner.
+        - SUBMITTED to CANCELLED: application owner.
+        - SUBMITTED to UNDER_REVIEW: administrator.
+        - UNDER_REVIEW to APPROVED: administrator.
+        - UNDER_REVIEW to REJECTED: administrator.
+
+        Final statuses cannot be changed.
+        Rejection requires a non-empty reason.
+        Status changes must be recorded in the audit log.
+
+      operationId: updateApplicationStatus
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateStatusRequest'
+
+      responses:
+        '200':
+          description: Application status updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Application'
+
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+components:
+
+  securitySchemes:
+
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT access token with role-based access control.
+
+  parameters:
+
+    ApplicationId:
+      name: id
+      in: path
+      required: true
+      description: Unique application identifier
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+        example: 1001
+
+  schemas:
+
+    ApplicationStatus:
+      type: string
+      description: Current application lifecycle status
+      enum:
+        - DRAFT
+        - SUBMITTED
+        - UNDER_REVIEW
+        - APPROVED
+        - REJECTED
+        - CANCELLED
+      example: DRAFT
+
+    ApplicationType:
+      type: string
+      description: Electronic application category
+      enum:
+        - CERTIFICATE
+        - ACADEMIC_LEAVE
+        - SCHOLARSHIP
+        - OTHER
+      example: CERTIFICATE
+
+    Application:
+      type: object
+      additionalProperties: false
+
+      required:
+        - id
+        - studentId
+        - type
+        - title
+        - description
+        - status
+        - createdAt
+        - updatedAt
+
+      properties:
+
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+          readOnly: true
+          example: 1001
+
+        studentId:
+          type: integer
+          format: int64
+          minimum: 1
+          readOnly: true
+          example: 501
+
+        type:
+          $ref: '#/components/schemas/ApplicationType'
+
+        title:
+          type: string
+          minLength: 3
+          maxLength: 150
+          example: Certificate request
+
+        description:
+          type: string
+          minLength: 10
+          maxLength: 2000
+          example: Please provide a certificate confirming my student status.
+
+        status:
+          $ref: '#/components/schemas/ApplicationStatus'
+
+        reviewerId:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+          example: null
+
+        rejectionReason:
+          type: string
+          maxLength: 500
+          nullable: true
+          example: null
+
+        createdAt:
+          type: string
+          format: date-time
+          readOnly: true
+          example: '2026-12-02T10:00:00Z'
+
+        updatedAt:
+          type: string
+          format: date-time
+          readOnly: true
+          example: '2026-12-02T10:00:00Z'
+
+    CreateApplicationRequest:
+      type: object
+      additionalProperties: false
+
+      required:
+        - type
+        - title
+        - description
+
+      properties:
+
+        type:
+          $ref: '#/components/schemas/ApplicationType'
+
+        title:
+          type: string
+          minLength: 3
+          maxLength: 150
+          example: Certificate request
+
+        description:
+          type: string
+          minLength: 10
+          maxLength: 2000
+          example: Please provide a certificate confirming my student status.
+
+    UpdateApplicationRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+
+      properties:
+
+        type:
+          $ref: '#/components/schemas/ApplicationType'
+
+        title:
+          type: string
+          minLength: 3
+          maxLength: 150
+          example: Updated certificate request
+
+        description:
+          type: string
+          minLength: 10
+          maxLength: 2000
+          example: Please provide an updated student certificate.
+
+    UpdateStatusRequest:
+      type: object
+      additionalProperties: false
+
+      required:
+        - status
+
+      properties:
+
+        status:
+          type: string
+          enum:
+            - SUBMITTED
+            - UNDER_REVIEW
+            - APPROVED
+            - REJECTED
+            - CANCELLED
+          example: SUBMITTED
+
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          example: Required documents are missing.
+
+      oneOf:
+        - properties:
+            status:
+              enum:
+                - REJECTED
+          required:
+            - reason
+
+        - properties:
+            status:
+              enum:
+                - SUBMITTED
+                - UNDER_REVIEW
+                - APPROVED
+                - CANCELLED
+
+    ApplicationList:
+      type: object
+      additionalProperties: false
+
+      required:
+        - items
+        - page
+        - pageSize
+        - total
+
+      properties:
+
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Application'
+
+        page:
+          type: integer
+          minimum: 1
+          example: 1
+
+        pageSize:
+          type: integer
+          minimum: 1
+          maximum: 100
+          example: 10
+
+        total:
+          type: integer
+          minimum: 0
+          example: 1
+
+    ProblemDetails:
+      type: object
+      description: RFC 7807 Problem Details response
+
+      required:
+        - type
+        - title
+        - status
+        - detail
+        - instance
+
+      properties:
+
+        type:
+          type: string
+          format: uri
+          example: about:blank
+
+        title:
+          type: string
+          example: Bad Request
+
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+          example: 400
+
+        detail:
+          type: string
+          example: The request contains invalid data.
+
+        instance:
+          type: string
+          format: uri-reference
+          example: /applications
+
+  responses:
+
+    BadRequest:
+      description: Invalid request
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example:
+            type: about:blank
+            title: Bad Request
+            status: 400
+            detail: The request contains invalid data.
+            instance: /applications
+
+    Unauthorized:
+      description: Authentication required
+      headers:
+        WWW-Authenticate:
+          schema:
+            type: string
+            example: Bearer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example:
+            type: about:blank
+            title: Unauthorized
+            status: 401
+            detail: JWT access token is missing or invalid.
+            instance: /applications
+
+    Forbidden:
+      description: Insufficient permissions
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example:
+            type: about:blank
+            title: Forbidden
+            status: 403
+            detail: You do not have permission to perform this operation.
+            instance: /applications/1001
+
+    NotFound:
+      description: Application not found
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example:
+            type: about:blank
+            title: Not Found
+            status: 404
+            detail: Application with the specified ID does not exist.
+            instance: /applications/1001
+
+    Conflict:
+      description: Application state conflict
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example:
+            type: about:blank
+            title: Conflict
+            status: 409
+            detail: Operation is not allowed in the current application state.
+            instance: /applications/1001
+
+    ValidationError:
+      description: Request validation failed
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example:
+            type: about:blank
+            title: Unprocessable Entity
+            status: 422
+            detail: One or more request fields failed validation.
+            instance: /applications
+
+    InternalServerError:
+      description: Unexpected server error
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example:
+            type: about:blank
+            title: Internal Server Error
+            status: 500
+            detail: An unexpected server error occurred.
+            instance: /applications
